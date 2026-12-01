@@ -1,0 +1,1349 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#F2F4F7">
+<title>我的碎碎念手账</title>
+<style>
+  /* 基础重置，防止被浏览器默认样式干扰 */
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  :root {
+    --bg: #F2F4F7;
+    --text-main: #1A1A1A;
+    --text-sub: #8E8E93;
+    --line: #E2E4E9;
+    --card-bg: #FFFFFF;
+    --accent: #FF5E5E;
+    --tape-bg: rgba(255, 180, 162, 0.5);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0F0F11;
+      --text-main: #F0F0F0;
+      --text-sub: #888888;
+      --line: #2A2A2C;
+      --card-bg: #1E1E20;
+      --tape-bg: rgba(255, 94, 94, 0.3);
+    }
+  }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background-color: var(--bg);
+    color: var(--text-main);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+    font-size: 16px;
+    line-height: 1.6;
+  }
+
+  #bgLayer {
+    position: absolute;
+    inset: 0;
+    z-index: 0; 
+    background-color: var(--bg);
+    background-image: radial-gradient(var(--line) 1px, transparent 1px);
+    background-size: 16px 16px;
+    background-position: center;
+    transition: background 0.3s;
+  }
+  
+  #bgLayer.custom {
+    background-size: cover;
+    background-position: center;
+  }
+  
+  #bgLayer.custom::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(255, 255, 255, 0.2); 
+  }
+  @media (prefers-color-scheme: dark) {
+    #bgLayer.custom::after {
+      background: rgba(0, 0, 0, 0.4);
+    }
+  }
+
+  .app {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  /* 顶部区域 */
+  .header {
+    flex-shrink: 0;
+    padding: 24px 20px 15px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    text-shadow: 0 1px 2px rgba(255,255,255,0.8);
+  }
+  @media (prefers-color-scheme: dark) {
+    .header { text-shadow: 0 1px 2px rgba(0,0,0,0.8); }
+  }
+
+  .header-title {
+    font-family: "Courier New", Courier, monospace;
+    font-size: 24px;
+    font-weight: 900;
+    letter-spacing: 1px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .header-title::before {
+    content: '';
+    display: inline-block;
+    width: 12px; height: 12px;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+  
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .icon-btn {
+    width: 32px; height: 32px;
+    border-radius: 4px;
+    border: 1px solid var(--line);
+    background: var(--card-bg);
+    color: var(--text-main);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    transition: transform 0.1s;
+    font-size: 16px;
+  }
+  .icon-btn:active { transform: scale(0.95); }
+
+  /* 列表区 */
+  .feed-wrapper {
+    flex: 1;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 10px 16px 120px 32px; 
+    position: relative;
+  }
+
+  .feed-wrapper::before {
+    content: '';
+    position: absolute;
+    left: 20px;
+    top: 20px;
+    bottom: 0;
+    width: 2px;
+    background: rgba(150, 150, 150, 0.3);
+  }
+
+  /* 筛选提示 */
+  .filter-tip {
+    display: none;
+    background: var(--card-bg);
+    border: 1px dashed var(--accent);
+    color: var(--accent);
+    padding: 8px 12px;
+    border-radius: 4px;
+    margin-bottom: 16px;
+    font-size: 13px;
+    font-weight: 600;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .filter-tip.show { display: flex; }
+  .filter-tip span { cursor: pointer; text-decoration: underline; }
+
+  /* 卡片 */
+  .post {
+    position: relative;
+    background: var(--card-bg);
+    border-radius: 4px;
+    padding: 24px 20px 20px;
+    margin-bottom: 24px;
+    border: 1px solid var(--line);
+    box-shadow: 4px 4px 0px rgba(0, 0, 0, 0.08);
+    animation: fadeIn 0.4s ease both;
+  }
+  @media (prefers-color-scheme: dark) {
+    .post { box-shadow: 4px 4px 0px rgba(255, 255, 255, 0.05); }
+  }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+  .post::after {
+    content: '';
+    position: absolute;
+    left: -17px; 
+    top: 26px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--text-main);
+    border: 2px solid var(--bg); 
+    z-index: 2;
+  }
+
+  .post::before {
+    content: '';
+    position: absolute;
+    top: -10px;
+    left: 20px;
+    width: 60px;
+    height: 24px;
+    background: var(--tape-bg);
+    transform: rotate(-3deg);
+    z-index: 2;
+    clip-path: polygon(0% 0%, 100% 0%, 98% 100%, 2% 100%);
+  }
+
+  .post-menu-btn {
+    position: absolute;
+    top: 12px; right: 12px;
+    width: 32px; height: 32px;
+    background: transparent; border: none;
+    color: var(--text-sub); font-size: 20px; font-weight: bold;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; border-radius: 4px;
+  }
+
+  .post-header {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .post-time {
+    font-family: "Courier New", Courier, monospace;
+    font-size: 13px; color: var(--text-sub); font-weight: 700;
+  }
+
+  .post-tags {
+    display: flex; flex-wrap: wrap; gap: 6px;
+  }
+  .tag-badge {
+    font-family: "Courier New", Courier, monospace;
+    font-size: 11px; font-weight: 700;
+    color: var(--accent);
+    border: 1px dashed var(--accent);
+    padding: 1px 6px; border-radius: 3px;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+
+  .post-text {
+    font-size: 16px; line-height: 1.7;
+    word-break: break-word; white-space: pre-wrap;
+    margin-bottom: 16px; letter-spacing: 0.5px;
+  }
+
+  .post-images {
+    display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px;
+    border-radius: 4px; overflow: hidden;
+  }
+  .post-images img {
+    object-fit: cover; background: var(--line); display: block;
+    border: 1px solid var(--line); border-radius: 2px;
+  }
+  .post-images.n1 img { width: 200px; height: 200px; }
+  .post-images.n2 img { width: 107px; height: 107px; }
+  .post-images.n3 img, .post-images.n4 img { width: 107px; height: 107px; }
+  .post-images.n5 img, .post-images.n6 img, .post-images.n7 img, .post-images.n8 img, .post-images.n9 img { width: 72px; height: 72px; }
+
+  /* 底部输入区 */
+  .composer-container {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+    z-index: 100;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+  }
+  
+  .composer-box {
+    width: 100%; max-width: 600px;
+    background: var(--card-bg);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    box-shadow: 3px 3px 0px rgba(0,0,0,0.08);
+    padding: 8px 12px;
+    display: flex; flex-direction: column;
+    pointer-events: auto;
+  }
+
+  .preview-area {
+    display: flex; gap: 8px; padding-bottom: 8px; overflow-x: auto;
+  }
+  .preview-area:empty { display: none; padding-bottom: 0; }
+  .preview-item {
+    position: relative; width: 48px; height: 48px;
+    flex-shrink: 0; border-radius: 4px; overflow: hidden; border: 1px solid var(--line);
+  }
+  .preview-item img { width: 100%; height: 100%; object-fit: cover; }
+  .preview-rm {
+    position: absolute; top: 0; right: 0; width: 16px; height: 16px;
+    background: rgba(0,0,0,0.6); color: #fff; border: none;
+    font-size: 12px; line-height: 1; border-bottom-left-radius: 4px;
+  }
+
+  .pending-tags {
+    display: none; flex-wrap: wrap; gap: 6px; padding-bottom: 8px;
+  }
+  .pending-tags.show { display: flex; }
+  .pending-tag {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-family: "Courier New", Courier, monospace;
+    font-size: 12px; font-weight: 700;
+    color: #fff; background: var(--accent);
+    padding: 2px 6px; border-radius: 3px;
+  }
+  .pending-tag span { cursor: pointer; font-weight: normal; }
+
+  .input-row {
+    display: flex; align-items: center; gap: 6px; width: 100%; height: 36px;
+  }
+
+  .btn-icon {
+    flex-shrink: 0; width: 28px; height: 28px;
+    background: transparent; border: none; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--text-sub); cursor: pointer;
+    font-weight: 900; font-size: 18px;
+  }
+
+  #input {
+    flex: 1; min-width: 0; border: none; background: transparent;
+    color: var(--text-main); font-size: 15px; line-height: 20px;
+    outline: none; resize: none; height: 20px; max-height: 100px;
+    font-family: inherit; padding: 0; margin: 0; display: block;
+  }
+  
+  .btn-send {
+    flex-shrink: 0; width: 32px; height: 32px;
+    background: var(--text-main); color: var(--bg);
+    border: none; border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; transition: all 0.2s; opacity: 0.3;
+  }
+  .btn-send:not(:disabled) { opacity: 1; }
+
+  /* 万能弹窗容器 (防崩坏版) */
+  .modal-overlay {
+    position: fixed; inset: 0; z-index: 999;
+    background: rgba(0,0,0,0.5);
+    display: none; 
+    align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .modal-overlay.show { display: flex; }
+
+  .modal-box {
+    background: var(--bg);
+    border-radius: 12px;
+    border: 2px solid var(--line);
+    padding: 20px;
+    width: 100%; max-width: 340px;
+    box-shadow: 6px 6px 0px rgba(0,0,0,0.1);
+    animation: popIn 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+    max-height: 85vh; overflow-y: auto;
+  }
+  @keyframes popIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+
+  .modal-header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 16px;
+    font-family: "Courier New", Courier, monospace;
+    font-weight: 900; font-size: 18px;
+    border-bottom: 2px dashed var(--line);
+    padding-bottom: 10px;
+  }
+  .close-btn {
+    background: none; border: none; font-size: 20px; cursor: pointer; color: var(--text-sub);
+  }
+
+  /* 日历修正版：抛弃 Grid 采用 Flex */
+  .calendar-grid {
+    display: flex; flex-wrap: wrap; text-align: center;
+  }
+  .cal-head {
+    width: 14.28%; font-size: 12px; color: var(--text-sub); font-weight: bold; padding-bottom: 8px;
+  }
+  .cal-day {
+    width: 14.28%; height: 40px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: 14px; border-radius: 4px; cursor: pointer; position: relative;
+    margin-bottom: 4px;
+  }
+  .cal-day.active { background: var(--accent); color: #fff; font-weight: bold; }
+  .cal-day.has-post::after {
+    content: ''; position: absolute; bottom: 4px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent);
+  }
+  .cal-day.active.has-post::after { background: #fff; }
+  .cal-day.empty { pointer-events: none; opacity: 0; }
+
+  /* 总结面板 */
+  .summary-box {
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .summary-item {
+    background: var(--card-bg); border: 1px solid var(--line); border-radius: 6px;
+    padding: 12px; display: flex; justify-content: space-between; align-items: center;
+    font-family: "Courier New", Courier, monospace; font-weight: bold;
+  }
+  .summary-item span:last-child { color: var(--accent); font-size: 18px; }
+  .summary-quote {
+    text-align: center; font-size: 13px; color: var(--text-sub); font-style: italic;
+    margin-top: 10px; padding: 10px; border-top: 1px dashed var(--line);
+  }
+
+  /* 标签选择面板 */
+  .tag-input-row { display: flex; gap: 8px; margin-bottom: 16px; }
+  .tag-input-row input {
+    flex: 1; padding: 8px; border: 1px solid var(--line); border-radius: 4px;
+    background: var(--card-bg); color: var(--text-main); outline: none;
+  }
+  .tag-input-row button {
+    padding: 0 12px; background: var(--text-main); color: var(--bg);
+    border: none; border-radius: 4px; font-weight: bold; cursor: pointer;
+  }
+  .tag-list { display: flex; flex-wrap: wrap; gap: 8px; max-height: 200px; overflow-y: auto; }
+  .tag-option {
+    font-family: "Courier New", Courier, monospace; font-size: 13px; font-weight: 700;
+    color: var(--text-main); border: 1px solid var(--line); background: var(--card-bg);
+    padding: 4px 10px; border-radius: 4px; cursor: pointer;
+  }
+  .tag-option.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  /* 底部抽屉菜单 */
+  .drawer-overlay {
+    position: fixed; inset: 0; z-index: 1000;
+    background: rgba(0,0,0,0.5); display: none;
+    align-items: flex-end;
+  }
+  .drawer-overlay.show { display: flex; }
+  
+  .drawer-box {
+    width: 100%;
+    background: var(--bg);
+    border-radius: 12px 12px 0 0;
+    padding: 20px 20px calc(20px + env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; gap: 10px;
+    border-top: 2px solid var(--line);
+    animation: slideUp 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+
+  .action-btn {
+    padding: 16px; border-radius: 6px; border: 1px solid var(--line);
+    background: var(--card-bg); color: var(--text-main);
+    font-size: 16px; font-weight: 600; cursor: pointer;
+    box-shadow: 2px 2px 0px var(--line);
+  }
+  .action-btn:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0px var(--line); }
+  .action-btn.danger { color: var(--accent); border-color: var(--accent); box-shadow: 2px 2px 0px var(--accent); }
+  .action-btn.cancel { background: transparent; border: none; box-shadow: none; margin-top: 10px; color: var(--text-sub); }
+
+  /* 图片预览层 */
+  .share-viewer {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.9);
+    z-index: 2000; display: none; flex-direction: column;
+    align-items: center; justify-content: center; padding: 20px;
+  }
+  .share-viewer.show { display: flex; }
+  .share-viewer img {
+    max-width: 100%; max-height: 80vh; border-radius: 4px; object-fit: contain;
+  }
+  .share-tip { color: #fff; margin-top: 20px; font-size: 14px; }
+</style>
+</head>
+<body>
+
+  <div id="bgLayer"></div>
+
+  <div class="app">
+    <div class="header">
+      <div class="header-title">碎碎念</div>
+      <div class="header-right">
+        <button class="icon-btn" id="calBtn">📅</button>
+        <button class="icon-btn" id="sumBtn">📊</button>
+        <label class="icon-btn" title="自定义背景" style="margin:0;">
+          <svg viewBox="0 0 24 24" style="width:18px;height:18px;stroke:var(--text-main);stroke-width:2;fill:none;">
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+            <circle cx="8.5" cy="8.5" r="1.5"></circle>
+            <polyline points="21 15 16 10 5 21"></polyline>
+          </svg>
+          <input type="file" id="bgFileInput" accept="image/*" hidden>
+        </label>
+      </div>
+    </div>
+
+    <div class="feed-wrapper" id="feedWrapper">
+      <div class="filter-tip" id="filterTip">
+        正在筛选: <span id="filterTargetText"></span>
+        <span id="clearFilter">查看全部</span>
+      </div>
+      <div class="feed" id="feed"></div>
+      <div class="empty-state" id="empty" style="padding:100px 0;text-align:center;color:var(--text-sub);font-family:'Courier New',monospace;">[ 一片空白，等待书写 ]</div>
+    </div>
+
+    <div class="composer-container">
+      <div class="composer-box">
+        <div class="preview-area" id="previewArea"></div>
+        <div class="pending-tags" id="pendingTagsArea"></div>
+        <div class="input-row">
+          <button class="btn-icon" id="picBtn">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+          </button>
+          <button class="btn-icon" id="tagBtn" style="font-size: 22px;">#</button>
+          <textarea id="input" rows="1" placeholder="写点什么吧..."></textarea>
+          <button class="btn-send" id="sendBtn" disabled>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square">
+              <line x1="22" y1="2" x2="11" y2="13"></line>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 标签面板 -->
+  <div class="modal-overlay" id="tagModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <span>添加标签</span>
+        <button class="close-btn" id="tagClose">×</button>
+      </div>
+      <div class="tag-input-row">
+        <input type="text" id="newTagInput" placeholder="输入新标签 (如: 读后感)" maxlength="10">
+        <button id="addTagBtn">新建</button>
+      </div>
+      <div class="tag-list" id="tagList"></div>
+    </div>
+  </div>
+
+  <!-- 日历面板 -->
+  <div class="modal-overlay" id="calModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <span id="calMonthText">12月</span>
+        <button class="close-btn" id="calClose">×</button>
+      </div>
+      <div class="calendar-grid">
+        <div class="cal-head">日</div><div class="cal-head">一</div><div class="cal-head">二</div><div class="cal-head">三</div><div class="cal-head">四</div><div class="cal-head">五</div><div class="cal-head">六</div>
+      </div>
+      <div class="calendar-grid" id="calDays"></div>
+    </div>
+  </div>
+
+  <!-- 总结面板 -->
+  <div class="modal-overlay" id="sumModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <span>我的碎碎念</span>
+        <button class="close-btn" id="sumClose">×</button>
+      </div>
+      <div class="summary-box">
+        <div class="summary-item"><span>📝 总字数</span><span id="sumWords">0</span></div>
+        <div class="summary-item"><span>🗓️ 记录天数</span><span id="sumDays">0</span></div>
+        <div class="summary-item"><span>🔥 最长连续</span><span id="sumStreak">0</span></div>
+        <div class="summary-quote" id="sumQuote">每一句碎碎念，都是生命里的光。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 操作面板 (单条动态) -->
+  <div class="drawer-overlay" id="actionDrawer">
+    <div class="drawer-box">
+      <button class="action-btn" id="btnShare">📸 保存为分享卡片</button>
+      <button class="action-btn danger" id="btnDelete">丢弃这条碎碎念</button>
+      <button class="action-btn cancel" id="btnCancel">取消</button>
+    </div>
+  </div>
+
+  <!-- 图片预览层 -->
+  <div class="share-viewer" id="shareViewer">
+    <img id="shareImg" src="" alt="分享卡片">
+    <div class="share-tip">长按图片保存手账卡片</div>
+  </div>
+
+  <input type="file" id="fileInput" accept="image/*" multiple hidden>
+
+<script>
+(function () {
+  const STORE_KEY = 'murmurs_v5'; 
+  const BG_KEY = 'murmurs_bg_v2';
+  const TAGS_KEY = 'murmurs_tags_v1';
+  const MAX_IMAGES = 9;
+
+  const feedEl = document.getElementById('feed');
+  const feedWrapper = document.getElementById('feedWrapper');
+  const emptyEl = document.getElementById('empty');
+  const inputEl = document.getElementById('input');
+  const sendBtn = document.getElementById('sendBtn');
+  const picBtn = document.getElementById('picBtn');
+  const fileInput = document.getElementById('fileInput');
+  const previewArea = document.getElementById('previewArea');
+  
+  const filterTip = document.getElementById('filterTip');
+  const filterTargetText = document.getElementById('filterTargetText');
+  const clearFilter = document.getElementById('clearFilter');
+
+  // 标签
+  const tagBtn = document.getElementById('tagBtn');
+  const tagModal = document.getElementById('tagModal');
+  const tagClose = document.getElementById('tagClose');
+  const newTagInput = document.getElementById('newTagInput');
+  const addTagBtn = document.getElementById('addTagBtn');
+  const tagList = document.getElementById('tagList');
+  const pendingTagsArea = document.getElementById('pendingTagsArea');
+  
+  // 操作面板
+  const actionDrawer = document.getElementById('actionDrawer');
+  const btnShare = document.getElementById('btnShare');
+  const btnDelete = document.getElementById('btnDelete');
+  const btnCancel = document.getElementById('btnCancel');
+  
+  // 日历
+  const calBtn = document.getElementById('calBtn');
+  const calModal = document.getElementById('calModal');
+  const calClose = document.getElementById('calClose');
+  const calMonthText = document.getElementById('calMonthText');
+  const calDays = document.getElementById('calDays');
+  
+  // 总结
+  const sumBtn = document.getElementById('sumBtn');
+  const sumModal = document.getElementById('sumModal');
+  const sumClose = document.getElementById('sumClose');
+  const sumWords = document.getElementById('sumWords');
+  const sumDays = document.getElementById('sumDays');
+  const sumStreak = document.getElementById('sumStreak');
+  const sumQuote = document.getElementById('sumQuote');
+
+  const shareViewer = document.getElementById('shareViewer');
+  const shareImg = document.getElementById('shareImg');
+  
+  const bgFileInput = document.getElementById('bgFileInput');
+  const bgLayer = document.getElementById('bgLayer');
+
+  let currentTargetId = null;
+  let activeFilter = { type: null, value: null };
+  let currentCalDate = new Date(); 
+
+  let posts = load();
+  let pendingImages = [];
+  let pendingTags = []; 
+  let savedTags = loadTags(); 
+
+  function load() {
+    try { return JSON.parse(localStorage.getItem(STORE_KEY) || '[]'); } 
+    catch { return []; }
+  }
+
+  function loadTags() {
+    try { return JSON.parse(localStorage.getItem(TAGS_KEY) || '[]'); } 
+    catch { return []; }
+  }
+
+  function saveTags() {
+    try { localStorage.setItem(TAGS_KEY, JSON.stringify(savedTags)); } catch (e) {}
+  }
+
+  function save() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(posts)); } 
+    catch { alert('存储空间已满，请清理旧数据。'); }
+  }
+
+  function timeText(ts) {
+    const d = new Date(ts);
+    const now = new Date();
+    const diff = (now - d) / 1000;
+    const pad = n => String(n).padStart(2, '0');
+    const hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    
+    if (diff < 60) return '刚刚 · ' + hm;
+    if (diff < 3600) return Math.floor(diff / 60) + 'm ago · ' + hm;
+    if (d.toDateString() === now.toDateString()) return 'TODAY ' + hm;
+    const yest = new Date(now); yest.setDate(now.getDate() - 1);
+    if (d.toDateString() === yest.toDateString()) return 'YEST ' + hm;
+    return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + hm;
+  }
+
+  /* ===== 背景图逻辑 ===== */
+  function loadBg() {
+    const savedBg = localStorage.getItem(BG_KEY);
+    if (savedBg) {
+      bgLayer.style.backgroundImage = `url(${savedBg})`;
+      bgLayer.classList.add('custom');
+    } else {
+      bgLayer.style.backgroundImage = 'none';
+      bgLayer.classList.remove('custom');
+    }
+  }
+
+  bgFileInput.addEventListener('change', function(e) {
+    const f = e.target.files[0];
+    e.target.value = ''; 
+    if (!f) return;
+    
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const img = new Image();
+      img.onload = () => {
+        let w = img.width, h = img.height;
+        const max = 1000;
+        if (w > max || h > max) {
+          const r = Math.min(max / w, max / h);
+          w = Math.round(w * r); h = Math.round(h * r);
+        }
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        const base64 = c.toDataURL('image/jpeg', 0.7); 
+        
+        try {
+          localStorage.setItem(BG_KEY, base64);
+          loadBg();
+        } catch (err) {
+          alert('图片有点大，手机存不下了，换张小点的试试～');
+        }
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(f);
+  });
+
+  /* ===== 标签系统逻辑 ===== */
+  tagBtn.onclick = () => {
+    renderTagPanel();
+    tagModal.classList.add('show');
+  };
+  tagClose.onclick = () => tagModal.classList.remove('show');
+
+  function renderTagPanel() {
+    tagList.innerHTML = '';
+    if (savedTags.length === 0) {
+      tagList.innerHTML = '<div style="font-size:13px; color:var(--text-sub); width:100%; text-align:center;">还没有历史标签，新建一个吧</div>';
+    }
+    savedTags.forEach(tag => {
+      const btn = document.createElement('div');
+      btn.className = 'tag-option' + (pendingTags.includes(tag) ? ' active' : '');
+      btn.textContent = '#' + tag;
+      btn.onclick = () => {
+        const idx = pendingTags.indexOf(tag);
+        if (idx > -1) pendingTags.splice(idx, 1);
+        else pendingTags.push(tag);
+        renderTagPanel(); 
+        updatePendingTagsUI();
+        checkSend();
+      };
+      tagList.appendChild(btn);
+    });
+  }
+
+  addTagBtn.onclick = () => {
+    const val = newTagInput.value.trim().replace(/#/g, '');
+    if (!val) return;
+    if (!savedTags.includes(val)) {
+      savedTags.push(val);
+      saveTags();
+    }
+    if (!pendingTags.includes(val)) {
+      pendingTags.push(val);
+    }
+    newTagInput.value = '';
+    renderTagPanel();
+    updatePendingTagsUI();
+    checkSend();
+  };
+
+  function updatePendingTagsUI() {
+    pendingTagsArea.innerHTML = '';
+    if (pendingTags.length > 0) {
+      pendingTagsArea.classList.add('show');
+      pendingTags.forEach(t => {
+        const span = document.createElement('div');
+        span.className = 'pending-tag';
+        span.innerHTML = `#${t} <span>×</span>`;
+        span.querySelector('span').onclick = () => {
+          pendingTags = pendingTags.filter(x => x !== t);
+          updatePendingTagsUI();
+          checkSend();
+        };
+        pendingTagsArea.appendChild(span);
+      });
+    } else {
+      pendingTagsArea.classList.remove('show');
+    }
+  }
+
+  /* ===== 列表渲染 ===== */
+  function render() {
+    feedEl.innerHTML = '';
+    
+    let displayPosts = [...posts].sort((a, b) => b.time - a.time);
+    
+    if (activeFilter.type === 'date') {
+      const filterDate = new Date(activeFilter.value).toDateString();
+      displayPosts = displayPosts.filter(p => new Date(p.time).toDateString() === filterDate);
+      filterTip.classList.add('show');
+      const d = new Date(activeFilter.value);
+      filterTargetText.textContent = `${d.getMonth()+1}月${d.getDate()}日`;
+    } else if (activeFilter.type === 'tag') {
+      displayPosts = displayPosts.filter(p => p.tags && p.tags.includes(activeFilter.value));
+      filterTip.classList.add('show');
+      filterTargetText.textContent = `#${activeFilter.value}`;
+    } else {
+      filterTip.classList.remove('show');
+    }
+
+    if (!displayPosts.length) {
+      emptyEl.style.display = 'block';
+      return;
+    }
+    emptyEl.style.display = 'none';
+
+    displayPosts.forEach((p) => {
+      const el = document.createElement('div');
+      el.className = 'post';
+      el.dataset.id = p.id;
+      
+      const menuBtn = document.createElement('button');
+      menuBtn.className = 'post-menu-btn';
+      menuBtn.innerHTML = '⋯';
+      menuBtn.onclick = (e) => { e.stopPropagation(); openActionSheet(p.id); };
+      el.appendChild(menuBtn);
+
+      const headerDiv = document.createElement('div');
+      headerDiv.className = 'post-header';
+
+      const time = document.createElement('span');
+      time.className = 'post-time';
+      time.textContent = timeText(p.time);
+      headerDiv.appendChild(time);
+
+      if (p.tags && p.tags.length > 0) {
+        const tagsDiv = document.createElement('div');
+        tagsDiv.className = 'post-tags';
+        p.tags.forEach(t => {
+          const tBadge = document.createElement('span');
+          tBadge.className = 'tag-badge';
+          tBadge.textContent = '#' + t;
+          tBadge.onclick = () => {
+            activeFilter = { type: 'tag', value: t };
+            render();
+            feedWrapper.scrollTo({ top: 0, behavior: 'smooth' });
+          };
+          tagsDiv.appendChild(tBadge);
+        });
+        headerDiv.appendChild(tagsDiv);
+      }
+      el.appendChild(headerDiv);
+      
+      if (p.text) {
+        const text = document.createElement('div');
+        text.className = 'post-text';
+        text.textContent = p.text;
+        el.appendChild(text);
+      }
+      
+      if (p.images && p.images.length) {
+        const imgGrid = document.createElement('div');
+        imgGrid.className = 'post-images n' + Math.min(p.images.length, 9);
+        p.images.forEach(src => {
+          const img = document.createElement('img');
+          img.src = src;
+          imgGrid.appendChild(img);
+        });
+        el.appendChild(imgGrid);
+      }
+
+      let pressTimer;
+      el.addEventListener('touchstart', () => {
+        pressTimer = setTimeout(() => openActionSheet(p.id), 500);
+      });
+      el.addEventListener('touchend', () => clearTimeout(pressTimer));
+      el.addEventListener('touchmove', () => clearTimeout(pressTimer));
+
+      feedEl.appendChild(el);
+    });
+  }
+
+  clearFilter.onclick = () => {
+    activeFilter = { type: null, value: null };
+    render();
+  };
+
+  function openActionSheet(id) {
+    currentTargetId = id;
+    actionDrawer.classList.add('show');
+  }
+  function closeActionSheet() {
+    actionDrawer.classList.remove('show');
+    currentTargetId = null;
+  }
+  btnCancel.onclick = closeActionSheet;
+
+  btnDelete.onclick = () => {
+    if (!currentTargetId) return;
+    if (confirm('要把这条碎碎念丢进垃圾桶吗？')) {
+      posts = posts.filter(x => x.id !== currentTargetId);
+      save(); render();
+    }
+    closeActionSheet();
+  };
+
+  /* ===== 日历面板逻辑 ===== */
+  calBtn.onclick = () => {
+    currentCalDate = new Date();
+    renderCalendar();
+    calModal.classList.add('show');
+  };
+  calClose.onclick = () => calModal.classList.remove('show');
+
+  function renderCalendar() {
+    const year = currentCalDate.getFullYear();
+    const month = currentCalDate.getMonth();
+    calMonthText.textContent = `${year}年 ${month+1}月`;
+    
+    const firstDay = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    
+    const postDates = new Set(posts.map(p => new Date(p.time).toDateString()));
+
+    let html = '';
+    for (let i = 0; i < firstDay; i++) {
+      html += `<div class="cal-day empty"></div>`;
+    }
+    
+    for (let i = 1; i <= daysInMonth; i++) {
+      const d = new Date(year, month, i);
+      const isHasPost = postDates.has(d.toDateString());
+      const isActive = activeFilter.type === 'date' && new Date(activeFilter.value).toDateString() === d.toDateString();
+      
+      html += `<div class="cal-day ${isHasPost ? 'has-post' : ''} ${isActive ? 'active' : ''}" data-time="${d.getTime()}">${i}</div>`;
+    }
+    
+    calDays.innerHTML = html;
+    
+    Array.from(calDays.children).forEach(el => {
+      if (el.classList.contains('empty')) return;
+      el.onclick = () => {
+        const time = Number(el.dataset.time);
+        if (activeFilter.type === 'date' && activeFilter.value === time) {
+          activeFilter = { type: null, value: null };
+        } else {
+          activeFilter = { type: 'date', value: time };
+        }
+        renderCalendar(); 
+        render(); 
+        calModal.classList.remove('show');
+      };
+    });
+  }
+
+  /* ===== 总结面板逻辑 ===== */
+  sumBtn.onclick = () => {
+    calculateSummary();
+    sumModal.classList.add('show');
+  };
+  sumClose.onclick = () => sumModal.classList.remove('show');
+
+  function calculateSummary() {
+    if (posts.length === 0) {
+      sumWords.textContent = '0';
+      sumDays.textContent = '0';
+      sumStreak.textContent = '0';
+      sumQuote.textContent = '从写下第一句话开始吧～';
+      return;
+    }
+
+    let words = 0;
+    posts.forEach(p => { if (p.text) words += p.text.length; });
+    sumWords.textContent = words;
+
+    const dateSet = new Set();
+    posts.forEach(p => {
+      const d = new Date(p.time);
+      d.setHours(0,0,0,0);
+      dateSet.add(d.getTime());
+    });
+    sumDays.textContent = dateSet.size;
+
+    const sortedDates = Array.from(dateSet).sort((a, b) => a - b);
+    let maxStreak = 1, currentStreak = 1;
+    for (let i = 1; i < sortedDates.length; i++) {
+      const diff = (sortedDates[i] - sortedDates[i-1]) / (1000 * 60 * 60 * 24);
+      if (diff === 1) {
+        currentStreak++;
+        if (currentStreak > maxStreak) maxStreak = currentStreak;
+      } else {
+        currentStreak = 1;
+      }
+    }
+    sumStreak.textContent = maxStreak;
+
+    const quotes = [
+      "文字是心灵的倒影。",
+      "记录，是为了对抗遗忘。",
+      "每一句碎碎念，都是生命里的光。",
+      "生活原本沉闷，但跑起来就有风。",
+      "你的宇宙，正在被这些文字慢慢点亮。",
+      "继续保持这份对生活的感知力吧！"
+    ];
+    sumQuote.textContent = quotes[Math.floor(Math.random() * quotes.length)];
+  }
+
+  /* ===== 分享卡片生成 ===== */
+  btnShare.onclick = async () => {
+    if (!currentTargetId) return;
+    const post = posts.find(x => x.id === currentTargetId);
+    if (!post) return;
+
+    btnShare.textContent = '正在裁切纸张...';
+    btnShare.disabled = true;
+
+    try {
+      const scale = 2; 
+      const padding = 24; 
+      const cardWidth = 300; 
+      const textWidth = cardWidth; 
+
+      const tempCtx = document.createElement('canvas').getContext('2d');
+      tempCtx.font = '16px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      const lines = [];
+      const text = post.text || '';
+      let currentLine = '';
+      
+      for (let i = 0; i < text.length; i++) {
+        const char = text[i];
+        const testLine = currentLine + char;
+        const metrics = tempCtx.measureText(testLine);
+        if (metrics.width > textWidth && i > 0) {
+          lines.push(currentLine);
+          currentLine = char;
+        } else {
+          currentLine = testLine;
+        }
+      }
+      if (currentLine) lines.push(currentLine);
+
+      const loadedImages = [];
+      if (post.images && post.images.length > 0) {
+        const imgPromises = post.images.map(src => {
+          return new Promise((resolve) => {
+            const img = new Image();
+            img.crossOrigin = 'Anonymous';
+            img.onload = () => resolve(img);
+            img.onerror = () => resolve(null);
+            img.src = src;
+          });
+        });
+        const results = await Promise.all(imgPromises);
+        results.forEach(img => { if (img) loadedImages.push(img); });
+      }
+
+      const timeHeight = 20;
+      const lineHeight = 26;
+      const textHeight = lines.length * lineHeight;
+      const tagsHeight = (post.tags && post.tags.length > 0) ? 24 : 0;
+      
+      let imageHeight = 0;
+      const imgGap = 6;
+      const imgCols = loadedImages.length === 1 ? 1 : (loadedImages.length === 4 ? 2 : 3);
+      const imgSize = loadedImages.length === 1 ? 200 : (textWidth - imgGap * (imgCols - 1)) / imgCols; 
+      
+      if (loadedImages.length === 1) imageHeight = 200;
+      else if (loadedImages.length > 1) {
+        const rows = Math.ceil(loadedImages.length / imgCols);
+        imageHeight = rows * imgSize + (rows - 1) * imgGap;
+      }
+
+      const innerPadding = 20; 
+      let contentHeight = innerPadding + timeHeight + tagsHeight + 10;
+      if (lines.length > 0) contentHeight += textHeight + 10;
+      if (imageHeight > 0) contentHeight += imageHeight + 10;
+      
+      const cardHeight = contentHeight;
+      
+      let finalCardWidth = cardWidth;
+      if (loadedImages.length === 1 && imageHeight === 200) finalCardWidth = Math.max(200, 200); 
+      
+      const canvasWidth = finalCardWidth + innerPadding * 2 + padding * 2;
+      const canvasHeight = cardHeight + padding * 2 + 50; 
+
+      const canvas = document.createElement('canvas');
+      canvas.width = canvasWidth * scale;
+      canvas.height = canvasHeight * scale;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(scale, scale);
+
+      ctx.fillStyle = '#F2F4F7';
+      ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+      ctx.fillStyle = '#E2E4E9';
+      for(let x=0; x<canvasWidth; x+=16) {
+          for(let y=0; y<canvasHeight; y+=16) {
+              ctx.beginPath();
+              ctx.arc(x, y, 1, 0, Math.PI * 2);
+              ctx.fill();
+          }
+      }
+
+      ctx.fillStyle = '#E2E4E9';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(padding + 4, padding + 4, canvasWidth - padding * 2, cardHeight, 4);
+      else ctx.rect(padding + 4, padding + 4, canvasWidth - padding * 2, cardHeight);
+      ctx.fill();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(padding, padding, canvasWidth - padding * 2, cardHeight, 4);
+      else ctx.rect(padding, padding, canvasWidth - padding * 2, cardHeight);
+      ctx.fill();
+      ctx.strokeStyle = '#E2E4E9';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(padding + 20, padding - 6);
+      ctx.rotate(-3 * Math.PI / 180);
+      ctx.fillStyle = 'rgba(255, 180, 162, 0.6)';
+      ctx.fillRect(0, 0, 60, 24);
+      ctx.restore();
+
+      const startX = padding + innerPadding;
+      let currentY = padding + innerPadding + 6; 
+
+      ctx.fillStyle = '#8E8E93';
+      ctx.font = 'bold 13px "Courier New", Courier, monospace';
+      ctx.textBaseline = 'top';
+      ctx.fillText(timeText(post.time), startX, currentY);
+      currentY += timeHeight;
+
+      if (post.tags && post.tags.length > 0) {
+        let tagX = startX;
+        post.tags.forEach(tag => {
+          const tagText = '#' + tag;
+          ctx.font = 'bold 11px "Courier New", Courier, monospace';
+          const tw = ctx.measureText(tagText).width + 12;
+          
+          ctx.strokeStyle = '#FF5E5E';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 3]);
+          ctx.strokeRect(tagX, currentY, tw, 18);
+          ctx.setLineDash([]);
+
+          ctx.fillStyle = '#FF5E5E';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(tagText, tagX + 6, currentY + 9);
+          ctx.textBaseline = 'top';
+
+          tagX += tw + 6;
+        });
+        currentY += tagsHeight;
+      }
+
+      currentY += 10;
+
+      if (lines.length > 0) {
+        if (lines.length <= 2 && textWidth < 250) { 
+          ctx.fillStyle = 'rgba(255, 94, 94, 0.15)'; 
+          ctx.fillRect(startX - 2, currentY - 2, tempCtx.measureText(lines[0]).width + 4, lineHeight + 4);
+        }
+
+        ctx.fillStyle = '#1A1A1A';
+        ctx.font = '16px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+        lines.forEach(line => {
+          ctx.fillText(line, startX, currentY);
+          currentY += lineHeight;
+        });
+        currentY += 10;
+      }
+
+      if (loadedImages.length > 0) {
+        let imgIdx = 0;
+        for (let row = 0; row < Math.ceil(loadedImages.length / imgCols); row++) {
+          for (let col = 0; col < imgCols; col++) {
+            if (imgIdx >= loadedImages.length) break;
+            
+            const x = startX + col * (imgSize + imgGap);
+            const y = currentY + row * (imgSize + imgGap);
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(x, y, imgSize, imgSize); 
+            ctx.clip();
+
+            const img = loadedImages[imgIdx];
+            const imgRatio = img.width / img.height;
+            let drawW = imgSize, drawH = imgSize, offsetX = 0, offsetY = 0;
+            
+            if (imgRatio > 1) {
+              drawW = imgSize * imgRatio;
+              offsetX = -(drawW - imgSize) / 2;
+            } else {
+              drawH = imgSize / imgRatio;
+              offsetY = -(drawH - imgSize) / 2;
+            }
+
+            ctx.drawImage(img, x + offsetX, y + offsetY, drawW, drawH);
+            ctx.restore();
+
+            ctx.strokeStyle = '#E2E4E9';
+            ctx.strokeRect(x, y, imgSize, imgSize);
+            
+            imgIdx++;
+          }
+        }
+      }
+
+      ctx.fillStyle = '#8E8E93';
+      ctx.font = 'bold 12px "Courier New", Courier, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('// 来自碎碎念星球 //', canvasWidth / 2, canvasHeight - 30);
+
+      ctx.fillStyle = '#F2F4F7';
+      for(let i = padding; i < canvasWidth - padding; i+=12) {
+          ctx.beginPath();
+          ctx.arc(i, canvasHeight - padding + 10, 4, 0, Math.PI * 2);
+          ctx.fill();
+      }
+
+      shareImg.src = canvas.toDataURL('image/jpeg', 0.9);
+      shareViewer.classList.add('show');
+      closeActionSheet();
+      
+    } catch (err) {
+      console.error(err);
+      alert('生成出错，请重试');
+    } finally {
+      btnShare.textContent = '📸 保存为分享卡片';
+      btnShare.disabled = false;
+    }
+  };
+
+  shareViewer.onclick = () => shareViewer.classList.remove('show');
+
+  /* ===== 基础输入逻辑 ===== */
+  function compressImage(file) {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = e => {
+        const img = new Image();
+        img.onload = () => {
+          let w = img.width, h = img.height;
+          const max = 1200;
+          if (w > max || h > max) {
+            const r = Math.min(max / w, max / h);
+            w = Math.round(w * r); h = Math.round(h * r);
+          }
+          const c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          c.getContext('2d').drawImage(img, 0, 0, w, h);
+          resolve(c.toDataURL('image/jpeg', 0.8));
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function updatePreviews() {
+    previewArea.innerHTML = '';
+    pendingImages.forEach((src, i) => {
+      const div = document.createElement('div');
+      div.className = 'preview-item';
+      div.innerHTML = `<img src="${src}"><button class="preview-rm">×</button>`;
+      div.querySelector('.preview-rm').onclick = () => {
+        pendingImages.splice(i, 1);
+        updatePreviews();
+        checkSend();
+      };
+      previewArea.appendChild(div);
+    });
+  }
+
+  function checkSend() {
+    sendBtn.disabled = !(inputEl.value.trim() || pendingImages.length || pendingTags.length);
+  }
+
+  inputEl.addEventListener('input', () => {
+    inputEl.style.height = '20px';
+    inputEl.style.height = Math.min(inputEl.scrollHeight, 100) + 'px';
+    checkSend();
+  });
+
+  sendBtn.onclick = () => {
+    const text = inputEl.value.trim();
+    if (!text && !pendingImages.length && !pendingTags.length) return;
+
+    posts.push({
+      id: Date.now().toString() + Math.random(),
+      text: text,
+      images: [...pendingImages],
+      tags: [...pendingTags],
+      time: Date.now()
+    });
+
+    save();
+    inputEl.value = '';
+    inputEl.style.height = '20px';
+    pendingImages = [];
+    pendingTags = [];
+    updatePreviews();
+    updatePendingTagsUI();
+    checkSend();
+    
+    activeFilter = { type: null, value: null };
+    render();
+    
+    feedWrapper.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  picBtn.onclick = () => fileInput.click();
+
+  fileInput.onchange = async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    for (const f of files) {
+      if (!f.type.startsWith('image/')) continue;
+      if (pendingImages.length >= MAX_IMAGES) {
+        alert(`最多只能发 ${MAX_IMAGES} 张图哦`);
+        break;
+      }
+      pendingImages.push(await compressImage(f));
+    }
+    updatePreviews();
+    checkSend();
+  };
+
+  // 遮罩点击关闭
+  window.onclick = function(event) {
+    if (event.target.classList.contains('modal-overlay')) {
+      event.target.classList.remove('show');
+    }
+    if (event.target.classList.contains('drawer-overlay')) {
+      event.target.classList.remove('show');
+    }
+  }
+
+  // 初始化
+  loadBg();
+  render();
+  checkSend();
+})();
+</script>
+</body>
+</html>
