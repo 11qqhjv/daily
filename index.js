@@ -55,9 +55,9 @@ const state = {
     isOpen: false,
     isBusy: false,
     viewYear: new Date().getFullYear(),
-    viewMonth: new Date().getMonth(), // 0-11
+    viewMonth: new Date().getMonth(),
     selectedDate: formatDate(new Date()),
-    mobileTab: 'calendar', // 'calendar' | 'detail'
+    mobileTab: 'calendar',
     modalOffset: { x: 0, y: 0 },
 };
 
@@ -184,8 +184,8 @@ function clamp(val, min, max) {
 
 function applyFabPosition(fab, left, top) {
     const rect = fab.getBoundingClientRect();
-    const w = rect.width || 46;
-    const h = rect.height || 46;
+    const w = rect.width || 48;
+    const h = rect.height || 48;
     const clampedLeft = clamp(left, 6, window.innerWidth - w - 6);
     const clampedTop = clamp(top, 6, window.innerHeight - h - 6);
 
@@ -196,15 +196,37 @@ function applyFabPosition(fab, left, top) {
     return { left: clampedLeft, top: clampedTop };
 }
 
+function isFabPosValid(pos) {
+    if (!pos || typeof pos.left !== 'number' || typeof pos.top !== 'number') return false;
+    const vw = window.innerWidth || document.documentElement.clientWidth;
+    const vh = window.innerHeight || document.documentElement.clientHeight;
+    if (!vw || !vh) return false;
+    return pos.left >= -10 && pos.top >= -10 && pos.left <= vw - 30 && pos.top <= vh - 30;
+}
+
 function restoreFabPosition(fab) {
     try {
         const raw = localStorage.getItem(FAB_POS_KEY);
         if (!raw) return;
         const pos = JSON.parse(raw);
-        if (typeof pos.left === 'number' && typeof pos.top === 'number') {
+        if (isFabPosValid(pos)) {
             applyFabPosition(fab, pos.left, pos.top);
+        } else {
+            localStorage.removeItem(FAB_POS_KEY);
         }
     } catch (_) {}
+}
+
+function resetFabPosition() {
+    try { localStorage.removeItem(FAB_POS_KEY); } catch (_) {}
+    const fab = document.getElementById('ct-fab');
+    if (fab) {
+        fab.style.left = '';
+        fab.style.top = '';
+        fab.style.right = '';
+        fab.style.bottom = '';
+        fab.style.transform = '';
+    }
 }
 
 function makeFabDraggable(fab) {
@@ -214,37 +236,45 @@ function makeFabDraggable(fab) {
     let startY = 0;
     let originLeft = 0;
     let originTop = 0;
+    let activePointerId = null;
 
-    fab.addEventListener('pointerdown', e => {
+    const onPointerDown = e => {
         if (e.button !== undefined && e.button !== 0) return;
+        e.stopPropagation();
         dragging = true;
         moved = false;
+        activePointerId = e.pointerId;
         const rect = fab.getBoundingClientRect();
         startX = e.clientX;
         startY = e.clientY;
         originLeft = rect.left;
         originTop = rect.top;
-        fab.setPointerCapture?.(e.pointerId);
+        try { fab.setPointerCapture?.(e.pointerId); } catch (_) {}
         fab.classList.add('ct-dragging');
-    });
+    };
 
-    fab.addEventListener('pointermove', e => {
+    const onPointerMove = e => {
         if (!dragging) return;
+        if (activePointerId !== null && e.pointerId !== activePointerId) return;
         const dx = e.clientX - startX;
         const dy = e.clientY - startY;
-        if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
+        if (!moved && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
             moved = true;
         }
         if (moved) {
+            e.preventDefault();
             applyFabPosition(fab, originLeft + dx, originTop + dy);
         }
-    });
+    };
 
-    const endDrag = e => {
+    const endDrag = (e, cancelled = false) => {
         if (!dragging) return;
+        if (activePointerId !== null && e.pointerId !== undefined && e.pointerId !== activePointerId) return;
         dragging = false;
+        activePointerId = null;
+        e.stopPropagation();
         fab.classList.remove('ct-dragging');
-        fab.releasePointerCapture?.(e.pointerId);
+        try { fab.releasePointerCapture?.(e.pointerId); } catch (_) {}
 
         if (moved) {
             const rect = fab.getBoundingClientRect();
@@ -252,19 +282,28 @@ function makeFabDraggable(fab) {
             try {
                 localStorage.setItem(FAB_POS_KEY, JSON.stringify(saved));
             } catch (_) {}
-        } else {
+        } else if (!cancelled) {
             toggleModal();
         }
     };
 
-    fab.addEventListener('pointerup', endDrag);
-    fab.addEventListener('pointercancel', endDrag);
+    fab.addEventListener('pointerdown', onPointerDown);
+    fab.addEventListener('pointermove', onPointerMove, { passive: false });
+    fab.addEventListener('pointerup', e => endDrag(e, false));
+    fab.addEventListener('pointercancel', e => endDrag(e, true));
+    fab.addEventListener('dragstart', e => e.preventDefault());
+    fab.addEventListener('contextmenu', e => e.preventDefault());
 
-    window.addEventListener('resize', () => {
+    const keepInView = () => {
         if (fab.style.left && fab.style.top) {
-            applyFabPosition(fab, parseFloat(fab.style.left), parseFloat(fab.style.top));
+            const saved = applyFabPosition(fab, parseFloat(fab.style.left), parseFloat(fab.style.top));
+            try { localStorage.setItem(FAB_POS_KEY, JSON.stringify(saved)); } catch (_) {}
         }
-    });
+    };
+
+    window.addEventListener('resize', keepInView);
+    window.addEventListener('orientationchange', () => setTimeout(keepInView, 250));
+    window.visualViewport?.addEventListener('resize', keepInView);
 }
 
 function applyModalTransform(modal) {
@@ -290,7 +329,6 @@ function makeModalDraggable(modal, handle) {
     let maxDy = 0;
 
     handle.addEventListener('pointerdown', e => {
-        // 点到按钮时不触发拖拽
         if (e.target.closest('button, input, textarea, select, a')) return;
         if (e.button !== undefined && e.button !== 0) return;
 
@@ -301,7 +339,6 @@ function makeModalDraggable(modal, handle) {
         baseOffsetY = state.modalOffset.y;
 
         const rect = modal.getBoundingClientRect();
-        // 计算允许拖动的范围，至少保证标题栏留在可视区内
         const marginX = 60;
         const marginBottom = 56;
         minDx = marginX - rect.right;
@@ -309,7 +346,7 @@ function makeModalDraggable(modal, handle) {
         minDy = 6 - rect.top;
         maxDy = window.innerHeight - marginBottom - rect.top;
 
-        handle.setPointerCapture?.(e.pointerId);
+        try { handle.setPointerCapture?.(e.pointerId); } catch (_) {}
         modal.classList.add('ct-dragging');
     });
 
@@ -328,13 +365,12 @@ function makeModalDraggable(modal, handle) {
         if (!dragging) return;
         dragging = false;
         modal.classList.remove('ct-dragging');
-        handle.releasePointerCapture?.(e.pointerId);
+        try { handle.releasePointerCapture?.(e.pointerId); } catch (_) {}
     };
 
     handle.addEventListener('pointerup', endDrag);
     handle.addEventListener('pointercancel', endDrag);
 
-    // 双击标题栏回正居中
     handle.addEventListener('dblclick', e => {
         if (e.target.closest('button')) return;
         resetModalPosition();
@@ -424,6 +460,8 @@ async function handleExtractFromChat() {
 
         saveChatData();
         renderAll();
+        if (isMobileViewport()) setMobileTab('detail');
+
         notify('success', added > 0 ? `成功提取并新增 ${added} 条行程！` : '提取完成，没有新增不重复的行程。');
     } catch (err) {
         console.error('[CalendarTheater] 提取失败:', err);
@@ -475,6 +513,7 @@ async function handleGenerateTheater(dateStr) {
         };
         saveChatData();
         renderAll();
+        if (isMobileViewport()) setMobileTab('detail');
         notify('success', `${dateStr} 的番外小剧场已生成！`);
     } catch (err) {
         console.error('[CalendarTheater] 生成小剧场失败:', err);
@@ -547,10 +586,29 @@ function buildUI() {
     fab.id = 'ct-fab';
     fab.type = 'button';
     fab.title = '点击打开日程日历，按住可拖动位置';
+    fab.setAttribute('aria-label', '打开日程日历');
     fab.innerHTML = '📅';
     document.body.appendChild(fab);
+
     restoreFabPosition(fab);
     makeFabDraggable(fab);
+
+    // 兜底：若初始化时视口尺寸异常导致位置跑偏，延迟校正一次
+    setTimeout(() => {
+        const rect = fab.getBoundingClientRect();
+        if (
+            !rect.width ||
+            rect.right < 0 ||
+            rect.bottom < 0 ||
+            rect.left > window.innerWidth ||
+            rect.top > window.innerHeight
+        ) {
+            resetFabPosition();
+        } else if (fab.style.left || fab.style.top) {
+            const saved = applyFabPosition(fab, rect.left, rect.top);
+            try { localStorage.setItem(FAB_POS_KEY, JSON.stringify(saved)); } catch (_) {}
+        }
+    }, 300);
 
     const overlay = document.createElement('div');
     overlay.id = 'ct-overlay';
@@ -714,6 +772,7 @@ function buildSettingsPanel() {
 
     readInput.addEventListener('change', () => {
         settings.readCount = Math.max(2, Math.min(50, Number(readInput.value) || 12));
+        readInput.value = settings.readCount;
         saveSettings();
     });
     extractInput.addEventListener('change', () => {
@@ -726,14 +785,7 @@ function buildSettingsPanel() {
     });
     document.getElementById('ct-set-open-btn').addEventListener('click', () => toggleModal(true));
     document.getElementById('ct-set-reset-fab-btn').addEventListener('click', () => {
-        try { localStorage.removeItem(FAB_POS_KEY); } catch (_) {}
-        const fab = document.getElementById('ct-fab');
-        if (fab) {
-            fab.style.left = '';
-            fab.style.top = '';
-            fab.style.right = '';
-            fab.style.bottom = '';
-        }
+        resetFabPosition();
         resetModalPosition();
         notify('success', '已重置悬浮球和窗口位置');
     });
@@ -835,11 +887,9 @@ function renderCalendar() {
 
     grid.querySelectorAll('.ct-day[data-date]').forEach(btn => {
         btn.addEventListener('click', () => {
-            const clickedSame = state.selectedDate === btn.dataset.date;
             state.selectedDate = btn.dataset.date;
             renderAll();
-            // 手机端：点同一天或有行程的日期时可直接进详情，或者点下方“查看当天”
-            if (isMobileViewport() && clickedSame) {
+            if (isMobileViewport()) {
                 setMobileTab('detail');
             }
         });
@@ -898,6 +948,19 @@ function init() {
     getSettings();
     buildUI();
     buildSettingsPanel();
+
+    // 如果扩展设置容器还没准备好，短时间重试
+    if (!document.getElementById('ct-settings-drawer')) {
+        let tries = 0;
+        const timer = setInterval(() => {
+            if (document.getElementById('extensions_settings')) {
+                buildSettingsPanel();
+                clearInterval(timer);
+            } else if (++tries > 20) {
+                clearInterval(timer);
+            }
+        }, 300);
+    }
 
     const context = getContext();
     if (context.eventSource && context.event_types?.CHAT_CHANGED) {
