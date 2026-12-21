@@ -1,25 +1,39 @@
-/* 悬浮开关按钮 */
+/* 悬浮开关按钮（支持拖动） */
 #ct-fab {
     position: fixed;
-    right: 18px;
-    bottom: 92px;
+    right: 16px;
+    bottom: calc(92px + env(safe-area-inset-bottom, 0px));
     z-index: 2050;
-    width: 44px;
-    height: 44px;
+    width: 46px;
+    height: 46px;
     border-radius: 50%;
     border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.25));
-    background: var(--SmartThemeBlurTintColor, rgba(30, 30, 42, 0.85));
+    background: var(--SmartThemeBlurTintColor, rgba(30, 30, 42, 0.88));
     color: var(--SmartThemeBodyColor, #fff);
     font-size: 20px;
     line-height: 1;
-    cursor: pointer;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
     backdrop-filter: blur(8px);
-    transition: transform 0.15s ease, opacity 0.15s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
 #ct-fab:hover {
-    transform: scale(1.08);
+    transform: scale(1.06);
+}
+
+#ct-fab.ct-dragging {
+    cursor: grabbing;
+    transform: scale(1.1);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);
+    transition: none;
 }
 
 .ct-hidden {
@@ -35,13 +49,18 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 16px;
+    padding: max(10px, env(safe-area-inset-top, 0px))
+        max(10px, env(safe-area-inset-right, 0px))
+        max(10px, env(safe-area-inset-bottom, 0px))
+        max(10px, env(safe-area-inset-left, 0px));
     backdrop-filter: blur(4px);
+    box-sizing: border-box;
 }
 
 #ct-modal {
     width: min(980px, 100%);
-    max-height: 88vh;
+    height: min(720px, 90dvh);
+    max-height: 92dvh;
     display: flex;
     flex-direction: column;
     border-radius: 14px;
@@ -50,26 +69,78 @@
     background: var(--SmartThemeBlurTintColor, #1e1e26);
     color: var(--SmartThemeBodyColor, #f1f1f4);
     box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+    will-change: transform;
 }
 
+#ct-modal.ct-dragging {
+    opacity: 0.96;
+}
+
+/* 顶部标题栏（可拖拽把手） */
 .ct-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 12px 16px;
+    gap: 8px;
+    padding: 10px 14px;
     border-bottom: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.15));
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    flex-shrink: 0;
+}
+
+#ct-modal.ct-dragging .ct-header {
+    cursor: grabbing;
 }
 
 .ct-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     font-weight: 700;
-    font-size: 16px;
+    font-size: 15px;
+    white-space: nowrap;
+}
+
+.ct-drag-grip {
+    opacity: 0.45;
+    font-size: 14px;
+    letter-spacing: -1px;
 }
 
 .ct-header-actions {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+/* 手机端标签切换（桌面端隐藏） */
+.ct-mobile-tabs {
+    display: none;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.12));
+    flex-shrink: 0;
+}
+
+.ct-mobile-tab {
+    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.16));
+    background: rgba(255, 255, 255, 0.05);
+    color: inherit;
+    border-radius: 8px;
+    padding: 8px 6px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.ct-mobile-tab.is-active {
+    background: rgba(111, 134, 255, 0.28);
+    border-color: var(--SmartThemeQuoteColor, #6f86ff);
 }
 
 /* 按钮 */
@@ -81,6 +152,7 @@
     padding: 6px 12px;
     font-size: 13px;
     cursor: pointer;
+    white-space: nowrap;
     transition: background 0.15s ease, opacity 0.15s ease;
 }
 
@@ -120,13 +192,15 @@
 }
 
 .ct-btn-icon {
-    padding: 4px 10px;
+    padding: 5px 10px;
     font-size: 16px;
-    line-height: 1.2;
+    line-height: 1.1;
+    min-width: 34px;
+    min-height: 34px;
 }
 
 .ct-btn-sm {
-    padding: 3px 8px;
+    padding: 4px 9px;
     font-size: 12px;
 }
 
@@ -135,10 +209,11 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 8px 16px;
+    padding: 8px 14px;
     font-size: 13px;
     background: rgba(111, 134, 255, 0.18);
     border-bottom: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.12));
+    flex-shrink: 0;
 }
 
 .ct-spinner {
@@ -148,26 +223,27 @@
     border: 2px solid rgba(255, 255, 255, 0.3);
     border-top-color: #fff;
     animation: ct-spin 0.8s linear infinite;
+    flex-shrink: 0;
 }
 
 @keyframes ct-spin {
     to { transform: rotate(360deg); }
 }
 
-/* 主体两栏布局 */
+/* 主体两栏布局（桌面） */
 .ct-body {
     display: grid;
     grid-template-columns: 340px 1fr;
-    gap: 0;
     overflow: hidden;
     flex: 1;
-    min-height: 460px;
+    min-height: 0;
 }
 
 .ct-calendar-pane {
     padding: 14px;
     border-right: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.14));
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
 }
 
 .ct-month-bar {
@@ -198,7 +274,7 @@
 }
 
 .ct-day {
-    aspect-ratio: 1 / 1.05;
+    min-height: 46px;
     border-radius: 8px;
     border: 1px solid transparent;
     background: rgba(255, 255, 255, 0.04);
@@ -222,7 +298,7 @@
 }
 
 .ct-day-today {
-    border-color: rgba(255, 255, 255, 0.4);
+    border-color: rgba(255, 255, 255, 0.45);
 }
 
 .ct-day-selected {
@@ -237,7 +313,8 @@
 .ct-day-dots {
     display: flex;
     align-items: center;
-    gap: 3px;
+    justify-content: center;
+    gap: 2px;
     min-height: 15px;
 }
 
@@ -257,20 +334,35 @@
     background: #d96b98;
 }
 
+.ct-mobile-quickbar {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 12px;
+    padding: 10px;
+    border-radius: 10px;
+    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.14));
+    background: rgba(255, 255, 255, 0.05);
+    font-size: 12px;
+}
+
 /* 右侧详情栏 */
 .ct-detail-pane {
     padding: 14px 16px;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
     display: flex;
     flex-direction: column;
     gap: 12px;
+    min-height: 0;
 }
 
 .ct-detail-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px;
     flex-wrap: wrap;
 }
 
@@ -296,10 +388,15 @@
     background: rgba(255, 255, 255, 0.05);
 }
 
+.ct-event-main {
+    min-width: 0;
+    flex: 1;
+}
+
 .ct-event-top {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     flex-wrap: wrap;
 }
 
@@ -313,6 +410,7 @@
 .ct-event-title {
     font-weight: 600;
     font-size: 14px;
+    word-break: break-word;
 }
 
 .ct-event-meta {
@@ -326,6 +424,7 @@
     opacity: 0.9;
     margin-top: 4px;
     line-height: 1.45;
+    word-break: break-word;
 }
 
 /* 手动添加表单 */
@@ -338,7 +437,8 @@
 
 .ct-add-box summary {
     cursor: pointer;
-    opacity: 0.85;
+    opacity: 0.88;
+    padding: 2px 0;
 }
 
 .ct-add-form {
@@ -349,12 +449,14 @@
 }
 
 .ct-add-form input {
-    padding: 6px 8px;
-    border-radius: 6px;
+    padding: 8px 10px;
+    border-radius: 8px;
     border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.2));
-    background: rgba(0, 0, 0, 0.2);
+    background: rgba(0, 0, 0, 0.22);
     color: inherit;
-    font-size: 13px;
+    font-size: 14px;
+    box-sizing: border-box;
+    width: 100%;
 }
 
 .ct-add-form button {
@@ -367,6 +469,7 @@
     flex-direction: column;
     gap: 8px;
     margin-top: 4px;
+    padding-bottom: 12px;
 }
 
 .ct-theater-header {
@@ -400,6 +503,7 @@
     white-space: pre-wrap;
     line-height: 1.7;
     font-size: 14px;
+    word-break: break-word;
 }
 
 .ct-empty {
@@ -425,16 +529,67 @@
     flex-wrap: wrap;
 }
 
-/* 移动端适配 */
-@media (max-width: 720px) {
+/* 移动端适配（<= 768px）：标签页切换 + 更舒适触控 */
+@media (max-width: 768px) {
+    #ct-modal {
+        width: 100%;
+        height: 86dvh;
+        max-height: 88dvh;
+        border-radius: 16px;
+    }
+
+    .ct-mobile-tabs {
+        display: grid;
+    }
+
+    .ct-mobile-quickbar {
+        display: flex;
+    }
+
     .ct-body {
         grid-template-columns: 1fr;
     }
+
     .ct-calendar-pane {
         border-right: none;
-        border-bottom: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.14));
+        padding: 10px;
     }
+
+    .ct-detail-pane {
+        padding: 12px;
+    }
+
+    #ct-modal[data-mobile-tab="calendar"] .ct-detail-pane {
+        display: none;
+    }
+
+    #ct-modal[data-mobile-tab="detail"] .ct-calendar-pane {
+        display: none;
+    }
+
+    .ct-days-grid {
+        gap: 4px;
+    }
+
+    .ct-day {
+        min-height: 44px;
+        padding: 4px 1px;
+    }
+
     .ct-add-form {
         grid-template-columns: 1fr;
+    }
+
+    /* 防止 iOS 点击输入框自动放大页面 */
+    .ct-add-form input {
+        font-size: 16px;
+    }
+
+    .ct-title {
+        font-size: 14px;
+    }
+
+    .ct-btn {
+        padding: 6px 10px;
     }
 }

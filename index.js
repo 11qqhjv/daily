@@ -2,10 +2,10 @@ import { extension_settings, getContext } from '../../../extensions.js';
 
 const MODULE_NAME = 'st_calendar_theater';
 const METADATA_KEY = 'st_calendar_theater_data';
+const FAB_POS_KEY = 'st_calendar_theater_fab_pos';
 
 const defaultSettings = {
     readCount: 12,
-    defaultYearMonth: '', // 留空则使用当前系统月份，也可在提取后自动跳转到最新行程月份
     extractPrompt: `请仔细阅读以下剧情正文，从中提取或合理推断出角色们已经提到、约定或即将发生的【日程/行程】安排。
 如果正文中没有明确写具体年份，请结合语境合理推断（若无年份线索，请默认使用 {{currentDate}} 所在年份和月份作为基准推算日期，务必输出 YYYY-MM-DD 格式）。
 
@@ -51,13 +51,14 @@ const defaultSettings = {
 3. 标题自拟（放在第一行），直接输出正文内容，不要多余解释。`,
 };
 
-// 插件运行时状态
 const state = {
     isOpen: false,
     isBusy: false,
     viewYear: new Date().getFullYear(),
     viewMonth: new Date().getMonth(), // 0-11
     selectedDate: formatDate(new Date()),
+    mobileTab: 'calendar', // 'calendar' | 'detail'
+    modalOffset: { x: 0, y: 0 },
 };
 
 function formatDate(d) {
@@ -81,15 +82,11 @@ function saveSettings() {
     }
 }
 
-// 每个聊天独立的日历数据：{ events: { "YYYY-MM-DD": [ {id, time, title, location, summary} ] }, theaters: { "YYYY-MM-DD": { text, updatedAt } } }
 function getChatData() {
     const context = getContext();
     const meta = context.chatMetadata || {};
     if (!meta[METADATA_KEY]) {
-        meta[METADATA_KEY] = {
-            events: {},
-            theaters: {},
-        };
+        meta[METADATA_KEY] = { events: {}, theaters: {} };
     }
     if (!meta[METADATA_KEY].events) meta[METADATA_KEY].events = {};
     if (!meta[METADATA_KEY].theaters) meta[METADATA_KEY].theaters = {};
@@ -125,16 +122,13 @@ function fillTemplate(template, vars) {
     return result;
 }
 
-// 从 LLM 返回文本中尽量容错地提取 JSON
 function extractJsonObject(rawText) {
     if (!rawText || typeof rawText !== 'string') return null;
 
-    // 1. 尝试直接解析
     try {
         return JSON.parse(rawText.trim());
     } catch (_) {}
 
-    // 2. 尝试匹配 ```json ... ``` 代码块
     const codeBlock = rawText.match(/```(?:json)?\s*([\s\S]*?)```/i);
     if (codeBlock && codeBlock[1]) {
         try {
@@ -142,7 +136,6 @@ function extractJsonObject(rawText) {
         } catch (_) {}
     }
 
-    // 3. 尝试截取第一个 { 到最后一个 }
     const start = rawText.indexOf('{');
     const end = rawText.lastIndexOf('}');
     if (start !== -1 && end > start) {
@@ -177,6 +170,188 @@ function escapeHtml(str) {
         .replaceAll('>', '&gt;')
         .replaceAll('"', '&quot;')
         .replaceAll("'", '&#39;');
+}
+
+function isMobileViewport() {
+    return window.innerWidth <= 768;
+}
+
+// ================= 拖拽工具（支持鼠标 + 手机触控） =================
+
+function clamp(val, min, max) {
+    return Math.min(Math.max(val, min), Math.max(min, max));
+}
+
+function applyFabPosition(fab, left, top) {
+    const rect = fab.getBoundingClientRect();
+    const w = rect.width || 46;
+    const h = rect.height || 46;
+    const clampedLeft = clamp(left, 6, window.innerWidth - w - 6);
+    const clampedTop = clamp(top, 6, window.innerHeight - h - 6);
+
+    fab.style.left = `${clampedLeft}px`;
+    fab.style.top = `${clampedTop}px`;
+    fab.style.right = 'auto';
+    fab.style.bottom = 'auto';
+    return { left: clampedLeft, top: clampedTop };
+}
+
+function restoreFabPosition(fab) {
+    try {
+        const raw = localStorage.getItem(FAB_POS_KEY);
+        if (!raw) return;
+        const pos = JSON.parse(raw);
+        if (typeof pos.left === 'number' && typeof pos.top === 'number') {
+            applyFabPosition(fab, pos.left, pos.top);
+        }
+    } catch (_) {}
+}
+
+function makeFabDraggable(fab) {
+    let dragging = false;
+    let moved = false;
+    let startX = 0;
+    let startY = 0;
+    let originLeft = 0;
+    let originTop = 0;
+
+    fab.addEventListener('pointerdown', e => {
+        if (e.button !== undefined && e.button !== 0) return;
+        dragging = true;
+        moved = false;
+        const rect = fab.getBoundingClientRect();
+        startX = e.clientX;
+        startY = e.clientY;
+        originLeft = rect.left;
+        originTop = rect.top;
+        fab.setPointerCapture?.(e.pointerId);
+        fab.classList.add('ct-dragging');
+    });
+
+    fab.addEventListener('pointermove', e => {
+        if (!dragging) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
+            moved = true;
+        }
+        if (moved) {
+            applyFabPosition(fab, originLeft + dx, originTop + dy);
+        }
+    });
+
+    const endDrag = e => {
+        if (!dragging) return;
+        dragging = false;
+        fab.classList.remove('ct-dragging');
+        fab.releasePointerCapture?.(e.pointerId);
+
+        if (moved) {
+            const rect = fab.getBoundingClientRect();
+            const saved = applyFabPosition(fab, rect.left, rect.top);
+            try {
+                localStorage.setItem(FAB_POS_KEY, JSON.stringify(saved));
+            } catch (_) {}
+        } else {
+            toggleModal();
+        }
+    };
+
+    fab.addEventListener('pointerup', endDrag);
+    fab.addEventListener('pointercancel', endDrag);
+
+    window.addEventListener('resize', () => {
+        if (fab.style.left && fab.style.top) {
+            applyFabPosition(fab, parseFloat(fab.style.left), parseFloat(fab.style.top));
+        }
+    });
+}
+
+function applyModalTransform(modal) {
+    const { x, y } = state.modalOffset;
+    modal.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+}
+
+function resetModalPosition() {
+    state.modalOffset = { x: 0, y: 0 };
+    const modal = document.getElementById('ct-modal');
+    if (modal) applyModalTransform(modal);
+}
+
+function makeModalDraggable(modal, handle) {
+    let dragging = false;
+    let startX = 0;
+    let startY = 0;
+    let baseOffsetX = 0;
+    let baseOffsetY = 0;
+    let minDx = 0;
+    let maxDx = 0;
+    let minDy = 0;
+    let maxDy = 0;
+
+    handle.addEventListener('pointerdown', e => {
+        // 点到按钮时不触发拖拽
+        if (e.target.closest('button, input, textarea, select, a')) return;
+        if (e.button !== undefined && e.button !== 0) return;
+
+        dragging = true;
+        startX = e.clientX;
+        startY = e.clientY;
+        baseOffsetX = state.modalOffset.x;
+        baseOffsetY = state.modalOffset.y;
+
+        const rect = modal.getBoundingClientRect();
+        // 计算允许拖动的范围，至少保证标题栏留在可视区内
+        const marginX = 60;
+        const marginBottom = 56;
+        minDx = marginX - rect.right;
+        maxDx = window.innerWidth - marginX - rect.left;
+        minDy = 6 - rect.top;
+        maxDy = window.innerHeight - marginBottom - rect.top;
+
+        handle.setPointerCapture?.(e.pointerId);
+        modal.classList.add('ct-dragging');
+    });
+
+    handle.addEventListener('pointermove', e => {
+        if (!dragging) return;
+        const dx = clamp(e.clientX - startX, minDx, maxDx);
+        const dy = clamp(e.clientY - startY, minDy, maxDy);
+        state.modalOffset = {
+            x: baseOffsetX + dx,
+            y: baseOffsetY + dy,
+        };
+        applyModalTransform(modal);
+    });
+
+    const endDrag = e => {
+        if (!dragging) return;
+        dragging = false;
+        modal.classList.remove('ct-dragging');
+        handle.releasePointerCapture?.(e.pointerId);
+    };
+
+    handle.addEventListener('pointerup', endDrag);
+    handle.addEventListener('pointercancel', endDrag);
+
+    // 双击标题栏回正居中
+    handle.addEventListener('dblclick', e => {
+        if (e.target.closest('button')) return;
+        resetModalPosition();
+    });
+
+    window.addEventListener('resize', () => {
+        if (!state.isOpen) return;
+        const rect = modal.getBoundingClientRect();
+        if (
+            rect.top < 0 ||
+            rect.top > window.innerHeight - 50 ||
+            rect.right < 60 ||
+            rect.left > window.innerWidth - 60
+        ) {
+            resetModalPosition();
+        }
+    });
 }
 
 // ================= 核心业务逻辑 =================
@@ -299,7 +474,7 @@ async function handleGenerateTheater(dateStr) {
             updatedAt: new Date().toLocaleString(),
         };
         saveChatData();
-        renderDayDetail();
+        renderAll();
         notify('success', `${dateStr} 的番外小剧场已生成！`);
     } catch (err) {
         console.error('[CalendarTheater] 生成小剧场失败:', err);
@@ -356,29 +531,46 @@ function handleDeleteEvent(dateStr, eventId) {
 
 // ================= UI 构建与渲染 =================
 
+function setMobileTab(tab) {
+    state.mobileTab = tab;
+    const modal = document.getElementById('ct-modal');
+    if (modal) modal.dataset.mobileTab = tab;
+    document.querySelectorAll('.ct-mobile-tab').forEach(btn => {
+        btn.classList.toggle('is-active', btn.dataset.tab === tab);
+    });
+}
+
 function buildUI() {
     if (document.getElementById('ct-fab')) return;
 
-    // 悬浮开关按钮
     const fab = document.createElement('button');
     fab.id = 'ct-fab';
-    fab.title = '打开日程日历与番外小剧场';
+    fab.type = 'button';
+    fab.title = '点击打开日程日历，按住可拖动位置';
     fab.innerHTML = '📅';
-    fab.addEventListener('click', toggleModal);
     document.body.appendChild(fab);
+    restoreFabPosition(fab);
+    makeFabDraggable(fab);
 
-    // 主弹窗
     const overlay = document.createElement('div');
     overlay.id = 'ct-overlay';
     overlay.className = 'ct-hidden';
     overlay.innerHTML = `
-        <div id="ct-modal">
-            <div class="ct-header">
-                <div class="ct-title">📅 日程日历 & 番外小剧场</div>
-                <div class="ct-header-actions">
-                    <button id="ct-extract-btn" class="ct-btn ct-btn-primary">✨ 从正文提取行程</button>
-                    <button id="ct-close-btn" class="ct-btn ct-btn-icon" title="关闭">✕</button>
+        <div id="ct-modal" data-mobile-tab="calendar">
+            <div class="ct-header" id="ct-drag-handle" title="按住可拖动窗口，双击居中">
+                <div class="ct-title">
+                    <span class="ct-drag-grip">⋮⋮</span>
+                    <span>📅 日程日历</span>
                 </div>
+                <div class="ct-header-actions">
+                    <button id="ct-extract-btn" type="button" class="ct-btn ct-btn-primary">✨ 提取行程</button>
+                    <button id="ct-close-btn" type="button" class="ct-btn ct-btn-icon" title="关闭">✕</button>
+                </div>
+            </div>
+
+            <div class="ct-mobile-tabs">
+                <button type="button" class="ct-mobile-tab is-active" data-tab="calendar">📅 日历</button>
+                <button type="button" class="ct-mobile-tab" data-tab="detail">📝 行程与番外</button>
             </div>
 
             <div id="ct-loading" class="ct-loading ct-hidden">
@@ -389,20 +581,24 @@ function buildUI() {
             <div class="ct-body">
                 <div class="ct-calendar-pane">
                     <div class="ct-month-bar">
-                        <button id="ct-prev-month" class="ct-btn ct-btn-icon">‹</button>
+                        <button id="ct-prev-month" type="button" class="ct-btn ct-btn-icon">‹</button>
                         <div id="ct-month-label" class="ct-month-label"></div>
-                        <button id="ct-next-month" class="ct-btn ct-btn-icon">›</button>
+                        <button id="ct-next-month" type="button" class="ct-btn ct-btn-icon">›</button>
                     </div>
                     <div class="ct-weekdays">
                         <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
                     </div>
                     <div id="ct-days-grid" class="ct-days-grid"></div>
+                    <div class="ct-mobile-quickbar">
+                        <span id="ct-mobile-picked-label"></span>
+                        <button id="ct-mobile-goto-detail" type="button" class="ct-btn ct-btn-accent ct-btn-sm">查看当天 ›</button>
+                    </div>
                 </div>
 
                 <div class="ct-detail-pane">
                     <div class="ct-detail-header">
                         <h3 id="ct-selected-date-label"></h3>
-                        <button id="ct-gen-theater-btn" class="ct-btn ct-btn-accent">🎭 生成当日番外小剧场</button>
+                        <button id="ct-gen-theater-btn" type="button" class="ct-btn ct-btn-accent">🎭 生成当日番外</button>
                     </div>
 
                     <div id="ct-events-list" class="ct-events-list"></div>
@@ -414,7 +610,7 @@ function buildUI() {
                             <input id="ct-add-title" type="text" placeholder="标题（必填）" />
                             <input id="ct-add-loc" type="text" placeholder="地点（选填）" />
                             <input id="ct-add-sum" type="text" placeholder="备注（选填）" />
-                            <button id="ct-add-submit" class="ct-btn ct-btn-primary">添加</button>
+                            <button id="ct-add-submit" type="button" class="ct-btn ct-btn-primary">添加</button>
                         </div>
                     </details>
 
@@ -422,8 +618,8 @@ function buildUI() {
                         <div class="ct-theater-header">
                             <span>📖 番外小剧场</span>
                             <div class="ct-theater-actions">
-                                <button id="ct-copy-theater-btn" class="ct-btn ct-btn-sm">复制</button>
-                                <button id="ct-clear-theater-btn" class="ct-btn ct-btn-sm ct-btn-danger">清空</button>
+                                <button id="ct-copy-theater-btn" type="button" class="ct-btn ct-btn-sm">复制</button>
+                                <button id="ct-clear-theater-btn" type="button" class="ct-btn ct-btn-sm ct-btn-danger">清空</button>
                             </div>
                         </div>
                         <div id="ct-theater-content" class="ct-theater-content"></div>
@@ -434,7 +630,10 @@ function buildUI() {
     `;
     document.body.appendChild(overlay);
 
-    // 事件绑定
+    const modal = document.getElementById('ct-modal');
+    const handle = document.getElementById('ct-drag-handle');
+    makeModalDraggable(modal, handle);
+
     overlay.addEventListener('click', e => {
         if (e.target === overlay) toggleModal(false);
     });
@@ -444,6 +643,11 @@ function buildUI() {
     document.getElementById('ct-next-month').addEventListener('click', () => changeMonth(1));
     document.getElementById('ct-gen-theater-btn').addEventListener('click', () => handleGenerateTheater(state.selectedDate));
     document.getElementById('ct-add-submit').addEventListener('click', handleAddManualEvent);
+
+    document.querySelectorAll('.ct-mobile-tab').forEach(btn => {
+        btn.addEventListener('click', () => setMobileTab(btn.dataset.tab));
+    });
+    document.getElementById('ct-mobile-goto-detail').addEventListener('click', () => setMobileTab('detail'));
 
     document.getElementById('ct-copy-theater-btn').addEventListener('click', async () => {
         const data = getChatData();
@@ -462,7 +666,7 @@ function buildUI() {
         if (!data.theaters[state.selectedDate]) return;
         delete data.theaters[state.selectedDate];
         saveChatData();
-        renderDayDetail();
+        renderAll();
     });
 }
 
@@ -493,8 +697,9 @@ function buildSettingsPanel() {
                 <textarea id="ct-set-theater-prompt" class="text_pole" rows="6"></textarea>
             </div>
             <div class="ct-settings-actions">
-                <button id="ct-set-open-btn" class="menu_button">打开日历面板</button>
-                <button id="ct-set-reset-btn" class="menu_button">恢复默认提示词</button>
+                <button id="ct-set-open-btn" type="button" class="menu_button">打开日历面板</button>
+                <button id="ct-set-reset-fab-btn" type="button" class="menu_button">重置悬浮球与窗口位置</button>
+                <button id="ct-set-reset-btn" type="button" class="menu_button">恢复默认提示词</button>
             </div>
         </div>
     `;
@@ -520,6 +725,18 @@ function buildSettingsPanel() {
         saveSettings();
     });
     document.getElementById('ct-set-open-btn').addEventListener('click', () => toggleModal(true));
+    document.getElementById('ct-set-reset-fab-btn').addEventListener('click', () => {
+        try { localStorage.removeItem(FAB_POS_KEY); } catch (_) {}
+        const fab = document.getElementById('ct-fab');
+        if (fab) {
+            fab.style.left = '';
+            fab.style.top = '';
+            fab.style.right = '';
+            fab.style.bottom = '';
+        }
+        resetModalPosition();
+        notify('success', '已重置悬浮球和窗口位置');
+    });
     document.getElementById('ct-set-reset-btn').addEventListener('click', () => {
         settings.readCount = defaultSettings.readCount;
         settings.extractPrompt = defaultSettings.extractPrompt;
@@ -538,6 +755,7 @@ function toggleModal(force) {
     state.isOpen = typeof force === 'boolean' ? force : !state.isOpen;
     overlay.classList.toggle('ct-hidden', !state.isOpen);
     if (state.isOpen) {
+        setMobileTab(state.mobileTab || 'calendar');
         renderAll();
     }
 }
@@ -569,6 +787,7 @@ function renderAll() {
 function renderCalendar() {
     const label = document.getElementById('ct-month-label');
     const grid = document.getElementById('ct-days-grid');
+    const pickedLabel = document.getElementById('ct-mobile-picked-label');
     if (!label || !grid) return;
 
     const data = getChatData();
@@ -576,7 +795,6 @@ function renderCalendar() {
 
     const firstDay = new Date(state.viewYear, state.viewMonth, 1);
     const daysInMonth = new Date(state.viewYear, state.viewMonth + 1, 0).getDate();
-    // 转为周一=0 ... 周日=6
     const startOffset = (firstDay.getDay() + 6) % 7;
 
     let html = '';
@@ -608,10 +826,22 @@ function renderCalendar() {
     }
 
     grid.innerHTML = html;
+
+    if (pickedLabel) {
+        const evCount = (data.events[state.selectedDate] || []).length;
+        const hasTh = Boolean(data.theaters[state.selectedDate]?.text);
+        pickedLabel.textContent = `已选 ${state.selectedDate}（${evCount} 条行程${hasTh ? ' · 有番外' : ''}）`;
+    }
+
     grid.querySelectorAll('.ct-day[data-date]').forEach(btn => {
         btn.addEventListener('click', () => {
+            const clickedSame = state.selectedDate === btn.dataset.date;
             state.selectedDate = btn.dataset.date;
             renderAll();
+            // 手机端：点同一天或有行程的日期时可直接进详情，或者点下方“查看当天”
+            if (isMobileViewport() && clickedSame) {
+                setMobileTab('detail');
+            }
         });
     });
 }
@@ -629,7 +859,7 @@ function renderDayDetail() {
     dateLabel.textContent = `${state.selectedDate} 行程`;
 
     if (events.length === 0) {
-        eventsList.innerHTML = `<div class="ct-empty">这一天还没有安排~ 点击上方“从正文提取行程”或手动添加吧。</div>`;
+        eventsList.innerHTML = `<div class="ct-empty">这一天还没有安排~ 点击上方“提取行程”或手动添加吧。</div>`;
     } else {
         eventsList.innerHTML = events
             .map(
@@ -643,7 +873,7 @@ function renderDayDetail() {
                         <div class="ct-event-meta">📍 ${escapeHtml(ev.location)}</div>
                         ${ev.summary ? `<div class="ct-event-sum">${escapeHtml(ev.summary)}</div>` : ''}
                     </div>
-                    <button class="ct-btn ct-btn-icon ct-del-event" data-id="${escapeHtml(ev.id)}" title="删除">✕</button>
+                    <button type="button" class="ct-btn ct-btn-icon ct-del-event" data-id="${escapeHtml(ev.id)}" title="删除">✕</button>
                 </div>
             `
             )
@@ -660,11 +890,10 @@ function renderDayDetail() {
             <div class="ct-theater-text">${escapeHtml(theater.text)}</div>
         `;
     } else {
-        theaterContent.innerHTML = `<div class="ct-empty">还没有生成当天的番外小剧场，点击上方“生成当日番外小剧场”试试看！</div>`;
+        theaterContent.innerHTML = `<div class="ct-empty">还没有生成当天的番外小剧场，点击上方“生成当日番外”试试看！</div>`;
     }
 }
 
-// 初始化入口
 function init() {
     getSettings();
     buildUI();
