@@ -1,0 +1,11 @@
+{
+    "display_name": "日程日历与番外小剧场",
+    "loading_order": 100,
+    "requires": [],
+    "optional": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "custom",
+    "version": "1.0.0",
+    "homePage": ""
+}
